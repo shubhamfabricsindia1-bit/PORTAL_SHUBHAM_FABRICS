@@ -3,7 +3,7 @@ import { prisma } from '@shubham/database';
 import { requireUser } from '@/lib/auth/require-user';
 import { canUpdateChallan } from '@/lib/auth/department-access';
 import { workflowReceiving } from '@/lib/work-items-server';
-import { checkChallanStatusChange } from '@/lib/challan-status-server';
+import { checkChallanStatusChange, headerQuantityChangeError } from '@/lib/challan-status-server';
 import { ConflictError, claimChallan } from '@/lib/record-claim';
 import { MIXED_UNIT, challanTotalsByUnit, unitOf } from '@/lib/challan-units.mjs';
 
@@ -25,6 +25,8 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await request.json();
+    const quantityError = headerQuantityChangeError(body, authUser);
+    if (quantityError) return NextResponse.json({ error: quantityError }, { status: 403 });
     const {
       status,
       notes,

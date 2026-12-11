@@ -86,6 +86,20 @@ export function rangeWindow({ from, to }) {
   return { gte: start, lt: endExclusive };
 }
 
+/**
+ * Start of a factory calendar day (YYYY-MM-DD, India time): the instant to filter on, whatever the server's own
+ * time zone (Amplify runs in UTC, where a plain `new Date('2026-12-01T00:00:00')` is 05:30 in the factory).
+ * An invalid day gives an Invalid Date, as `new Date()` would.
+ */
+export function factoryDayStart(day) {
+  return new Date(Date.parse(`${day}T00:00:00.000Z`) - FACTORY_OFFSET_MINUTES * 60000);
+}
+
+/** Last millisecond of a factory calendar day (inclusive end of a date filter). */
+export function factoryDayEnd(day) {
+  return new Date(factoryDayStart(day).getTime() + 86400000 - 1);
+}
+
 /** The date field each report filters on, shown to the Admin and written into the workbook. */
 export const DATE_FIELDS = {
   productionSheets: 'Production Sheet creation date (programDate)',

@@ -4,6 +4,7 @@ import { RecordProductionAccountingSchema } from '@shubham/validation';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { AdminOnly } from '../../common/decorators/admin-only.decorator';
 
 @Controller('production')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -11,6 +12,7 @@ export class ProductionController {
   constructor(private readonly productionService: ProductionService) {}
 
   @Post('record')
+  @AdminOnly()
   async recordProduction(
     @Body() body: any,
     @CurrentUser('id') actorId: string,

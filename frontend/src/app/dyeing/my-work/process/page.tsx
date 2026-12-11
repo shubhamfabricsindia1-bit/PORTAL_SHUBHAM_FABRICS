@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, Search, X } from 'lucide-react';
@@ -46,7 +46,10 @@ function ProcessContent() {
   const [success, setSuccess] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(params.get('orderId'));
 
+  const loadSeq = useRef(0);
   const load = async () => {
+    // Only the newest request may change the list: an older, slower response is dropped.
+    const mine = ++loadSeq.current;
     setLoading(true);
     setError(null);
     try {
@@ -54,11 +57,13 @@ function ProcessContent() {
       if (overdue) q.set('overdue', '1');
       if (search.trim()) q.set('search', search.trim());
       const body = await fetchJson(`/api/dyeing/orders?${q}`);
+      if (mine !== loadSeq.current) return;
       setOrders(body.data || []);
     } catch (e: any) {
+      if (mine !== loadSeq.current) return;
       setError(e.message);
     } finally {
-      setLoading(false);
+      if (mine === loadSeq.current) setLoading(false);
     }
   };
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '@shubham/database';
 import { unitOf } from '@/lib/challan-units.mjs';
+import { factoryDayStart } from '@/lib/reports/report-dates.mjs';
 
 // Shrinkage of dyed fabric, one record per line of a Dyeing -> Dyeing QC challan (table "ShrinkageRecord",
 // manual-migrations/20261028_shrinkage.sql). Dyeing QC enters and edits it; the Fabric Store reads the same
@@ -237,7 +238,7 @@ const FABRIC_SQL = `COALESCE(NULLIF(i."fabricCode", ''), NULLIF(i."itemDescripti
 
 function dayStart(value?: string) {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const d = new Date(`${value}T00:00:00`);
+  const d = factoryDayStart(value);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 

@@ -55,6 +55,8 @@ function HistoryContent() {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Set when the server returned only the newest rows of a longer list.
+  const [cutAt, setCutAt] = useState<number | null>(null);
 
   const load = async (f = filters, v = view) => {
     setLoading(true);
@@ -64,6 +66,7 @@ function HistoryContent() {
       Object.entries(f).forEach(([k, val]) => val && q.set(k, val));
       const body = await fetchJson(`/api/dyeing/history?${q}`);
       setRows(body.data || []);
+      setCutAt(body.truncated ? Number(body.limit) || (body.data || []).length : null);
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -80,6 +83,7 @@ function HistoryContent() {
     setFilters({ ...filters, [k]: e.target.value });
 
   const exportCsv = () => {
+    if (cutAt && !window.confirm(`Only the newest ${cutAt} records are loaded; older ones that match these filters are not in this file. Narrow the dates to export everything. Download the ${cutAt} loaded records anyway?`)) return;
     if (view === 'lines') {
       downloadCsv(
         'dyeing-lines.csv',
@@ -144,6 +148,11 @@ function HistoryContent() {
 
       <main className="p-4 sm:p-8 max-w-7xl mx-auto space-y-6">
         {error && <Notice kind="error" onClose={() => setError(null)}>{error}</Notice>}
+        {cutAt && !loading && (
+          <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            Showing the newest {cutAt} records only. More records match these filters: narrow the dates to see and export them all.
+          </p>
+        )}
 
         <form
           onSubmit={(e) => {

@@ -40,9 +40,13 @@ export function validateStitchedOutputEntry(item, raw) {
   if ((Number(item.heldQuantity) || 0) > 0) return { ok: false, error: `${item.itemNumber || 'This line'} is on HOLD; release the HOLD before recording stitched garments.` };
   const cumulative = round((Number(item.stitchedPieces) || 0) + quantity);
   if (item.uom === 'PCS') {
+    // Pieces recorded as defective went to the Defective shelf; they can never also be stitched garments.
     const received = receivedBasis(item);
-    if (cumulative > received) {
-      return { ok: false, error: `Only ${round(received - (Number(item.stitchedPieces) || 0))} more PCS can be recorded: ${received} PCS were received and ${round(item.stitchedPieces || 0)} are already stitched.` };
+    const defective = round(item.defectQuantity);
+    const limit = round(received - defective);
+    if (cumulative > limit) {
+      const defectNote = defective > 0 ? `, ${defective} were found defective` : '';
+      return { ok: false, error: `Only ${Math.max(0, round(limit - (Number(item.stitchedPieces) || 0)))} more PCS can be recorded: ${received} PCS were received${defectNote} and ${round(item.stitchedPieces || 0)} are already stitched.` };
     }
   }
   return { ok: true, quantity, cumulative };

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@shubham/database';
 import { requireUser } from '@/lib/auth/require-user';
 import { errorResponse } from '@/lib/work-items-server';
+import { factoryDayStart } from '@/lib/reports/report-dates.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,7 +89,7 @@ export async function DELETE(request: Request) {
         return NextResponse.json({ error: `Type ${CLEAR_PHRASE} to confirm.` }, { status: 400 });
       }
       if (scope === 'BEFORE') {
-        const before = new Date(`${String(body.before || '')}T00:00:00`);
+        const before = factoryDayStart(String(body.before || ''));
         if (Number.isNaN(before.getTime())) return NextResponse.json({ error: 'Choose the date to clear before.' }, { status: 400 });
         where.createdAt = { lt: before };
         description = `entries before ${String(body.before)}`;

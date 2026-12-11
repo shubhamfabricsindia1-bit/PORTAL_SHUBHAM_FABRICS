@@ -17,10 +17,19 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
+    // Request bodies are checked with Schema.parse(), which throws a ZodError: that is bad input (400), not a
+    // server fault. Matched by name, since the validation package may carry its own copy of zod.
+    const zodIssues =
+      exception instanceof Error && exception.name === 'ZodError'
+        ? ((exception as Error & { issues?: unknown[] }).issues ?? [])
+        : null;
+
     const status =
       exception instanceof HttpException
         ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+        : zodIssues
+          ? HttpStatus.BAD_REQUEST
+          : HttpStatus.INTERNAL_SERVER_ERROR;
 
     const exceptionResponse =
       exception instanceof HttpException ? exception.getResponse() : null;
@@ -34,9 +43,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const respObj = exceptionResponse as Record<string, any>;
       message = respObj.message || message;
       errors = respObj.errors || undefined;
-    } else if (exception instanceof Error) {
-      message = exception.message;
+    } else if (zodIssues) {
+      message = 'Validation failed';
+      errors = zodIssues;
     }
+    // Any other error keeps the generic message: its text (database errors, stack details) stays in the log.
 
     this.logger.error(
       `HTTP ${status} on ${request.method} ${request.url} - Error: ${message}`,

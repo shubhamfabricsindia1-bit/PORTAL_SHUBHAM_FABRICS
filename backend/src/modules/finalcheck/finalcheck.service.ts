@@ -6,6 +6,11 @@ import {
 import { PrismaService } from '../../common/prisma.service';
 import { DepartmentCode } from '@shubham/types';
 
+/** Challans on their way to Final Check, which it may receive. */
+const RECEIVABLE_STATUSES = ['ISSUED', 'IN_TRANSIT', 'SUBMITTED'];
+/** Received jobs Final Check may inspect (the states it can also put on hold). */
+const INSPECTABLE_STATUSES = ['RECEIVED', 'IN_PROCESS', 'QC_PENDING', 'REWORK'];
+
 @Injectable()
 export class FinalCheckService {
   constructor(private readonly prisma: PrismaService) {}
@@ -151,8 +156,29 @@ export class FinalCheckService {
       throw new BadRequestException('Challan already received into Final QC');
     }
 
+    // Only a challan sent to Final Check and still on its way; a completed, closed or cancelled challan (or one
+    // addressed to another department) is never reopened as received here.
+    if (challan.toDepartment !== DepartmentCode.FINAL_CHECK) {
+      throw new BadRequestException(`Challan '${challan.challanNumber}' is not addressed to Final QC`);
+    }
+    if (!RECEIVABLE_STATUSES.includes(challan.status)) {
+      throw new BadRequestException(`Challan '${challan.challanNumber}' cannot be received from status '${challan.status}'`);
+    }
+    if (!Number.isFinite(requestedQty) || requestedQty < 0) {
+      throw new BadRequestException('Received quantity must be zero or more');
+    }
+
     if (requestedQty > issuedQty) {
       throw new BadRequestException('Received quantity exceeds the issued quantity for this challan');
+    }
+
+    // Conditional on the status read above, so two receipts at once never both apply.
+    const claimed = await this.prisma.challan.updateMany({
+      where: { id, status: challan.status },
+      data: { status: 'RECEIVED' },
+    });
+    if (claimed.count !== 1) {
+      throw new BadRequestException('This challan was changed by someone else. Refresh and try again.');
     }
 
     const updated = await this.prisma.challan.update({
@@ -196,8 +222,18 @@ export class FinalCheckService {
     const rejectedQuantity = Number(payload?.rejectedQuantity ?? 0);
     const pendingQuantity = Number(payload?.pendingQuantity ?? 0);
 
+    if (challan.toDepartment !== DepartmentCode.FINAL_CHECK || !INSPECTABLE_STATUSES.includes(challan.status)) {
+      throw new BadRequestException(`Final QC job '${challan.challanNumber}' cannot be inspected from status '${challan.status}'`);
+    }
+    for (const [label, value] of [['Input', inputQuantity], ['Accepted', acceptedQuantity], ['Rework', reworkQuantity], ['Rejected', rejectedQuantity], ['Pending', pendingQuantity]] as const) {
+      if (!Number.isFinite(value) || value < 0) {
+        throw new BadRequestException(`${label} quantity must be zero or more`);
+      }
+    }
+
     const total = acceptedQuantity + reworkQuantity + rejectedQuantity + pendingQuantity;
-    if (inputQuantity !== total) {
+    // Compared to 3 decimals: 0.1 + 0.2 is 0.30000000000000004 in floating point.
+    if (Math.round(inputQuantity * 1000) !== Math.round(total * 1000)) {
       throw new BadRequestException(
         `Reconciliation mismatch: ${acceptedQuantity} + ${reworkQuantity} + ${rejectedQuantity} + ${pendingQuantity} = ${total} does not equal input ${inputQuantity}`,
       );

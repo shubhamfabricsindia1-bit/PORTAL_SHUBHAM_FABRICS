@@ -2,6 +2,7 @@ import { Controller, Get, Patch, Post, Param, Query, UseGuards } from '@nestjs/c
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { NotificationsService } from './notifications.service';
+import { AdminOnly } from '../../common/decorators/admin-only.decorator';
 
 @Controller('notifications')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -20,11 +21,13 @@ export class NotificationsController {
   }
 
   @Post('read-all')
+  @AdminOnly()
   async markAllRead() {
     return this.notificationsService.markAllAsRead();
   }
 
   @Post('scan')
+  @AdminOnly()
   async triggerScan() {
     return this.notificationsService.scanAndGenerateAlerts();
   }

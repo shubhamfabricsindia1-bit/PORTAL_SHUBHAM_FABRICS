@@ -382,7 +382,8 @@ export const RecordProductionAccountingSchema = z.object({
   notes: z.string().optional(),
 }).superRefine((data, ctx) => {
   const sum = data.goodQuantity + data.reworkQuantity + data.rejectQuantity + data.wasteQuantity + data.balanceQuantity;
-  if (sum !== data.inputQuantity) {
+  // Compared to 3 decimals (the precision quantities are kept in): 0.1 + 0.2 is 0.30000000000000004 in floating point.
+  if (Math.round(sum * 1000) !== Math.round(data.inputQuantity * 1000)) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message: `Production balance violation! Input (${data.inputQuantity}) != Good (${data.goodQuantity}) + Rework (${data.reworkQuantity}) + Reject (${data.rejectQuantity}) + Waste (${data.wasteQuantity}) + Balance (${data.balanceQuantity}). Total: ${sum}`,

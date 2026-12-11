@@ -65,6 +65,12 @@ async function forwardWorkItem(tx: any, cfg: WorkflowConfig, f: ForwardInput): P
   });
   if (!item || item.departmentCode !== cfg.code) throw new WorkRequestError('The held line was not found in this department.', 404);
   if (item.status === 'AWAITING_RECEIPT') throw new WorkRequestError('This line has not been received yet.', 409);
+  // The forward challan carries the line in its own unit. Where the next department takes only one unit (garments
+  // in PCS), a line in the other unit goes through the issue screen, which applies the legacy-metre rules.
+  if (cfg.stitchedOutput) throw new WorkRequestError(`${cfg.label} sends only stitched garments onward: release the HOLD, record the stitched garments and send them on a Stitched Clothes challan.`, 409);
+  if (cfg.passUnit && item.uom !== cfg.passUnit) {
+    throw new WorkRequestError(`This line is in ${item.uom}; ${cfg.next?.label || 'the next department'} receives ${cfg.passUnit} only. Release the HOLD and send the line from the issue screen.`, 409);
+  }
 
   // Released fabric is still unprocessed: record what this challan needs as processed (and, in production
   // departments, taken in), never beyond what was received less defective.

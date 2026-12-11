@@ -35,6 +35,7 @@ import {
   stitchingLineUse,
   validateStitchingLines,
 } from '@/lib/recutting.mjs';
+import { factoryDayEnd, factoryDayStart } from '@/lib/reports/report-dates.mjs';
 
 // Recutting: receive Washing QC PASS fabric, allocate it to TOP / BOTTOM / DUPATTA / OTHERS by style,
 // record what was cut, and issue category/style-wise challans to Stitching. Receiving, line details,
@@ -316,7 +317,8 @@ const cancelAllocation = (request: Request, id: string) =>
     const reason = textOf(body.reason, 300);
     await prisma.$transaction(async (tx) => {
       const res = await tx.workItemAllocation.updateMany({
-        where: { id, status: { not: 'CANCELLED' }, transferredQuantity: 0 },
+        // The row as validated: nothing cut (validateCancel) and nothing sent, or someone changed it since.
+        where: { id, status: a.status, cutQuantity: a.cutQuantity, transferredQuantity: 0, updatedAt: a.updatedAt },
         data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason },
       });
       if (res.count !== 1) throw new WorkRequestError('This allocation was changed by someone else. Refresh and try again.', 409);
@@ -357,8 +359,8 @@ const listAllocations = (request: Request) =>
     }
     if (f('sheet')) and.push({ workItem: { program: { OR: [{ programSerialNo: ci(f('sheet')) }, { programNumber: ci(f('sheet')) }] } } });
     if (f('design')) and.push({ workItem: { program: { OR: [{ designNumber: ci(f('design')) }, { wilcomDesignNumber: ci(f('design')) }] } } });
-    const from = f('from') ? new Date(`${f('from')}T00:00:00`) : null;
-    const to = f('to') ? new Date(`${f('to')}T23:59:59.999`) : null;
+    const from = f('from') ? factoryDayStart(f('from')) : null;
+    const to = f('to') ? factoryDayEnd(f('to')) : null;
     if (from || to) and.push({ createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } });
     let data = await prisma.workItemAllocation.findMany({ where: { AND: and }, include: ALLOCATION_INCLUDE, orderBy: { createdAt: 'desc' }, take: 500 });
     if (p.get('ready') === '1') data = data.filter((a) => readyForStitching(a) > 0);

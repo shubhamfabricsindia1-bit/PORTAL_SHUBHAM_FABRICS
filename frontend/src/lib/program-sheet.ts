@@ -24,6 +24,22 @@ export const programSheetInclude = {
  * items, sub-styles, production grid and Wilcom entries stored in `metadataJson`. The client
  * code is only included for users allowed to see it.
  */
+/**
+ * A sheet row as any route may return it: the client code (kept in metadataJson) is removed unless the viewer is
+ * Programming or Admin, exactly as shapeProgramSheet does for the sheet pages.
+ */
+export function withoutClientCode<T extends { metadataJson?: string | null } | null | undefined>(program: T, viewer: AuthenticatedUser | null): T {
+  if (!program || !program.metadataJson || (viewer && canViewClientCode(viewer))) return program;
+  try {
+    const parsed = JSON.parse(program.metadataJson);
+    if (!parsed || typeof parsed !== 'object' || !('clientCode' in parsed)) return program;
+    const { clientCode: _hidden, ...rest } = parsed;
+    return { ...program, metadataJson: JSON.stringify(rest) };
+  } catch {
+    return program;
+  }
+}
+
 export function shapeProgramSheet(program: any, viewer: AuthenticatedUser | null) {
   let items: any[] = [];
   let subStyles: string[] = [];

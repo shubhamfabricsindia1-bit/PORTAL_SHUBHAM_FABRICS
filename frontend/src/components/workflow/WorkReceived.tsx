@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { DeleteRecordButton } from '@/components/common/DeleteRecordDialog';
 import { useSearchParams } from 'next/navigation';
@@ -54,7 +54,10 @@ function ReceivedContent({ flow, only }: { flow: WorkflowView; only?: 'defective
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const loadSeq = useRef(0);
   const load = async () => {
+    // Only the newest request may change the list: an older, slower response is dropped.
+    const mine = ++loadSeq.current;
     setLoading(true);
     setError(null);
     try {
@@ -63,17 +66,20 @@ function ReceivedContent({ flow, only }: { flow: WorkflowView; only?: 'defective
         if (fabricStatus) q.set('fabricStatus', fabricStatus);
         if (search.trim()) q.set('search', search.trim());
         const body = await fetchJson(`${flow.api}/items?${q}`);
+        if (mine !== loadSeq.current) return;
         setItems(body.data || []);
       } else if (tab === 'defective') {
         const body = await fetchJson(`/api/defective-shelves?department=${flow.code}`);
+        if (mine !== loadSeq.current) return;
         setDefects(body.data?.challans || []);
         // Defects recorded during production (DefectRecord), e.g. Stitching / Finishing / Steam Press.
         setRecords(body.data?.defectRecords || []);
       }
     } catch (e: any) {
+      if (mine !== loadSeq.current) return;
       setError(e.message);
     } finally {
-      setLoading(false);
+      if (mine === loadSeq.current) setLoading(false);
     }
   };
 

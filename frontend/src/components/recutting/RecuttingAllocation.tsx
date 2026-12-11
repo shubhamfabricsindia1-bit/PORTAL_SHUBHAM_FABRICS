@@ -1,7 +1,7 @@
 'use client';
 
 import { HoldSection } from '@/components/hold/HoldSection';
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Plus, Search, Trash2, X } from 'lucide-react';
@@ -62,7 +62,10 @@ function AllocationContent() {
   const [openId, setOpenId] = useState<string | null>(params.get('itemId'));
   const [current, setCurrent] = useState<any | null>(null);
 
+  const loadSeq = useRef(0);
   const load = async () => {
+    // Only the newest request may change the list: an older, slower response is dropped.
+    const mine = ++loadSeq.current;
     setLoading(true);
     setError(null);
     try {
@@ -70,11 +73,13 @@ function AllocationContent() {
       if (overdue) q.set('overdue', '1');
       if (search.trim()) q.set('search', search.trim());
       const body = await fetchJson(`${API}/items?${q}`);
+      if (mine !== loadSeq.current) return;
       setItems(body.data || []);
     } catch (e: any) {
+      if (mine !== loadSeq.current) return;
       setError(e.message);
     } finally {
-      setLoading(false);
+      if (mine === loadSeq.current) setLoading(false);
     }
   };
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Search, X } from 'lucide-react';
@@ -57,7 +57,10 @@ function InspectionContent({ flow }: { flow: WorkflowView }) {
   const [success, setSuccess] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(params.get('itemId'));
 
+  const loadSeq = useRef(0);
   const load = async () => {
+    // Only the newest request may change the list: an older, slower response is dropped.
+    const mine = ++loadSeq.current;
     setLoading(true);
     setError(null);
     try {
@@ -66,11 +69,13 @@ function InspectionContent({ flow }: { flow: WorkflowView }) {
       if (overdue) q.set('overdue', '1');
       if (search.trim()) q.set('search', search.trim());
       const body = await fetchJson(`${flow.api}/items?${q}`);
+      if (mine !== loadSeq.current) return;
       setItems(body.data || []);
     } catch (e: any) {
+      if (mine !== loadSeq.current) return;
       setError(e.message);
     } finally {
-      setLoading(false);
+      if (mine === loadSeq.current) setLoading(false);
     }
   };
 

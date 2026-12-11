@@ -4,11 +4,12 @@ import { requireUser } from '@/lib/auth/require-user';
 import { canUpdateChallan } from '@/lib/auth/department-access';
 import { errorResponse, workflowReceiving } from '@/lib/work-items-server';
 import { deleteChallanAsAdmin } from '@/lib/admin-delete-server';
-import { checkChallanStatusChange } from '@/lib/challan-status-server';
+import { checkChallanStatusChange, headerQuantityChangeError } from '@/lib/challan-status-server';
 import { ConflictError, claimChallan } from '@/lib/record-claim';
 import { MIXED_UNIT, unitOf } from '@/lib/challan-units.mjs';
 import { ITEMS_WITH_SOURCE } from '@/lib/challan-sheets.mjs';
 import { challanEditOptions } from '@/lib/challan-edit-server';
+import { withoutClientCode } from '@/lib/program-sheet';
 
 import {
   FabricStockError,
@@ -91,7 +92,7 @@ export async function GET(
       })
       .catch(() => []);
 
-    return NextResponse.json({ ...challan, editOptions, holdReleases });
+    return NextResponse.json({ ...challan, program: withoutClientCode(challan.program, user ?? null), editOptions, holdReleases });
   } catch (error: any) {
     console.error('Error fetching challan:', error);
     return NextResponse.json({ error: error.message || 'Failed to fetch challan' }, { status: 500 });
@@ -133,6 +134,8 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await request.json();
+    const quantityError = headerQuantityChangeError(body, authUser);
+    if (quantityError) return NextResponse.json({ error: quantityError }, { status: 403 });
     const {
       status,
       remarks,

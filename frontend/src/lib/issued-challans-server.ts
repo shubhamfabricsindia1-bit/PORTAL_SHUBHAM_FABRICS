@@ -7,6 +7,7 @@ import { unitOf } from '@/lib/challan-units.mjs';
 import { inchargeNameOf, userChallanRemarks } from '@/lib/challan-remarks.mjs';
 import { cleanFabricName } from '@/lib/fabric-stock-rules.mjs';
 import { departmentName } from '@/lib/workflow-views';
+import { factoryDayStart } from '@/lib/reports/report-dates.mjs';
 
 // Floor Board > COMPLETED: the challans a department has issued, read straight from Challan and its items.
 // Nothing is stored for this list: a challan appears as soon as it is issued (not DRAFT), and its receiving
@@ -176,7 +177,7 @@ const PROGRAM_SELECT = {
   fabricWidthInches: true,
 } as const;
 
-const dayStart = (v: string | null | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00`) : null);
+const dayStart = (v: string | null | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? factoryDayStart(v) : null);
 
 /**
  * One page of the challans a department issued, newest (or oldest) issue first. Database filters narrow the

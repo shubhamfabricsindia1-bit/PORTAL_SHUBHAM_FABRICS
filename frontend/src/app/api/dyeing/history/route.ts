@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@shubham/database';
 import { requireDepartment } from '@/lib/auth/department-access';
 import { DYEING_ORDER_INCLUDE, DYEING_PROGRAM_SELECT, USER_NAME_SELECT, dyeingErrorResponse } from '@/lib/dyeing-server';
+import { factoryDayEnd, factoryDayStart } from '@/lib/reports/report-dates.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,11 @@ const contains = (value: string) => ({ contains: value, mode: 'insensitive' as c
  * Read-only history of Dyeing work. Nothing is filtered out by status unless asked, so cancelled
  * and corrected records stay visible.
  */
+/** At most this many rows per view; one more is read to tell the page the list was cut (newest first). */
+const LINE_LIMIT = 500;
+const CHALLAN_LIMIT = 300;
+const limited = (rows: unknown[], limit: number) => NextResponse.json({ data: rows.slice(0, limit), truncated: rows.length > limit, limit });
+
 export async function GET(request: Request) {
   const { user, response } = await requireDepartment(request, 'DYEING');
   if (!user) return response;
@@ -20,8 +26,8 @@ export async function GET(request: Request) {
     const p = new URL(request.url).searchParams;
     const view = p.get('view') || 'lines';
     const f = (k: string) => p.get(k)?.trim() || '';
-    const from = f('from') ? new Date(`${f('from')}T00:00:00`) : null;
-    const to = f('to') ? new Date(`${f('to')}T23:59:59.999`) : null;
+    const from = f('from') ? factoryDayStart(f('from')) : null;
+    const to = f('to') ? factoryDayEnd(f('to')) : null;
     const dateRange = from || to ? { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } : undefined;
 
     const programFilter: any[] = [];
@@ -45,8 +51,8 @@ export async function GET(request: Request) {
           ],
         });
       }
-      const data = await prisma.dyeingOrder.findMany({ where, include: DYEING_ORDER_INCLUDE, orderBy: { createdAt: 'desc' }, take: 500 });
-      return NextResponse.json({ data });
+      const data = await prisma.dyeingOrder.findMany({ where, include: DYEING_ORDER_INCLUDE, orderBy: { createdAt: 'desc' }, take: LINE_LIMIT + 1 });
+      return limited(data, LINE_LIMIT);
     }
 
     const outgoing = view === 'outgoing';
@@ -74,9 +80,9 @@ export async function GET(request: Request) {
         events: { orderBy: { createdAt: 'asc' }, include: { actor: { select: USER_NAME_SELECT } } },
       },
       orderBy: [{ issuedDate: 'desc' }, { createdAt: 'desc' }],
-      take: 300,
+      take: CHALLAN_LIMIT + 1,
     });
-    return NextResponse.json({ data });
+    return limited(data, CHALLAN_LIMIT);
   } catch (error) {
     return dyeingErrorResponse(error, 'Failed to load Dyeing history.');
   }

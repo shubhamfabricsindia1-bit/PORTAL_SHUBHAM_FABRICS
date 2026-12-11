@@ -781,6 +781,11 @@ export async function deleteProgramAsAdmin(
       await tx.challan.update({ where: { id: c.id }, data: { programId: owner } });
       await tx.stockLedgerEntry.updateMany({ where: { referenceId: c.id, programId: id }, data: { programId: owner } });
       await tx.deadlineAlert.updateMany({ where: { challanId: c.id, programId: id }, data: { programId: owner } });
+      // Shrinkage is saved with the challan header's sheet; on a kept line it moves to that line's own sheet.
+      const shrinkage = await tx.shrinkageRecord.findMany({ where: { challanId: c.id, programId: id }, select: { id: true, challanItem: { select: { programId: true } } } });
+      for (const r of shrinkage) {
+        await tx.shrinkageRecord.update({ where: { id: r.id }, data: { programId: r.challanItem?.programId && r.challanItem.programId !== id ? r.challanItem.programId : owner } });
+      }
     }
 
     await removeSheetRecords(tx);

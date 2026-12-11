@@ -130,6 +130,7 @@ export async function changeQc1Decision(request: Request, id: string) {
     const unit = unitKey(body.unit);
     const quantity = round(Number(body.quantity));
     if (!Number.isFinite(quantity) || quantity <= 0) throw new WorkRequestError('Enter the quantity whose decision changes (more than zero).');
+    if (unit === 'PCS' && !Number.isInteger(quantity)) throw new WorkRequestError('Quantity whose decision changes must be a whole number of pieces (PCS).');
     const correctionReason = textOf(body.correctionReason, 300);
     if (!correctionReason) throw new WorkRequestError('Enter the reason for this correction.');
     const remarks = textOf(body.remarks, 500);

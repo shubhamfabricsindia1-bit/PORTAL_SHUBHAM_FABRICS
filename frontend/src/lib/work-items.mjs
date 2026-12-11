@@ -435,6 +435,11 @@ export function validateProductionUpdate(item, input) {
   if (round(defect) < round(item.defectQuantity)) {
     return { ok: false, error: `${round(item.defectQuantity)} ${item.uom} was already recorded as defective; it cannot be reduced here.` };
   }
+  // Stitching, line received in PCS: a piece is either a stitched garment or defective, never both.
+  const stitched = round(Number(item.stitchedPieces) || 0);
+  if (item.uom === 'PCS' && stitched > 0 && round(defect) > round(item.defectQuantity) && round(defect + stitched) > received) {
+    return { ok: false, error: `Defective quantity cannot exceed ${Math.max(0, round(received - stitched))} PCS: ${received} PCS were received and ${stitched} are already recorded as stitched garments.` };
+  }
   // Completed quantity and status follow the shared rules, against what is on the floor (taken - defective).
   // Defective is already out of that basis, so it is not subtracted again; HOLD counts only for the part
   // that sits on quantity already taken in (HOLD rests first on what is still waiting to be taken in).

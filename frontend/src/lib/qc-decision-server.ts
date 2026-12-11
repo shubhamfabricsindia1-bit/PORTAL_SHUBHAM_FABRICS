@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@shubham/database';
 import { TX, WORK_ITEM_INCLUDE, WorkRequestError, guarded, round, textOf, type WorkflowConfig } from '@/lib/work-items-server';
-import { availableToProcess, heldOf, qcStatusOf, receivedBasis } from '@/lib/work-items.mjs';
+import { availableToProcess, heldOf, qcStatusOf, receivedBasis, wholePiecesError } from '@/lib/work-items.mjs';
 import { HOLD_REASONS } from '@/lib/holds.mjs';
 import { addToHold, loadLines, lockSource, takeFromHold } from '@/lib/holds-server';
 import { routeQcDecisions } from '@/lib/rework-routing-server';
@@ -60,6 +60,11 @@ export function changeDecision(request: Request, cfg: WorkflowConfig, itemId: st
       if (!item) throw new WorkRequestError('Work item not found.', 404);
       const batch = from !== 'HOLD' || body.inspectionId ? await tx.workItemInspection.findFirst({ where: { id: String(body.inspectionId || ''), workItemId: item.id } }) : null;
       if (from !== 'HOLD' && !batch) throw new WorkRequestError('Choose the inspection whose decision changes.');
+      if (from !== to) {
+        // Whole pieces on PCS lines; moving all of an older fractional figure is still allowed.
+        const whole = wholePiecesError(item.uom, quantity, 'Quantity whose decision changes', [heldOf(item), batch?.passQuantity, batch?.rejectQuantity, batch?.reworkQuantity]);
+        if (whole) throw new WorkRequestError(whole);
+      }
       const before = { inspected: item.processedQuantity, passed: item.passedQuantity, rejected: item.rejectedQuantity, rework: item.reworkQuantity, held: heldOf(item) };
       const batchBefore = batch && { inspected: batch.inspectedQuantity, pass: batch.passQuantity, reject: batch.rejectQuantity, rework: batch.reworkQuantity, rejectReason: batch.rejectReason, reworkReason: batch.reworkReason, remarks: batch.remarks };
       const field = (d: Decision) => (d === 'REJECT' ? 'rejectQuantity' : 'reworkQuantity') as 'rejectQuantity' | 'reworkQuantity';

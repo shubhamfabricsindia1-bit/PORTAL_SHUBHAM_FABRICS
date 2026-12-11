@@ -8,6 +8,7 @@ import { HOLD_STATUS_LABEL } from '@/lib/holds.mjs';
 import { holdDetail, listHolds, HOLD_DEPARTMENTS } from '@/lib/holds-server';
 import { departmentName } from '@/lib/workflow-views';
 import { REWORK_STAGE_LABEL, dyeingTaskStage, reworkRemaining, workTaskStage } from '@/lib/rework.mjs';
+import { factoryDayStart } from '@/lib/reports/report-dates.mjs';
 
 // Admin monitoring of REJECTED, REWORK and HOLD quantities across the floor. Read-only: every record is built
 // from the existing transactions and nothing here changes production, QC or stock quantities.
@@ -614,7 +615,7 @@ export interface MonitorFilters {
 }
 
 const has = (value: string | null | undefined, wanted: string) => String(value || '').toLowerCase().includes(wanted);
-const dayStart = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00`) : null);
+const dayStart = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? factoryDayStart(v) : null);
 
 /** Records matching the filters. `department` matches where it was recorded or, for REWORK, where it went back. */
 export function filterRecords(records: MonitorRecord[], f: MonitorFilters, { ignoreKind = false } = {}) {

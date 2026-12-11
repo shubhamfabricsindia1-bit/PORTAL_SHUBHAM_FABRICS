@@ -18,6 +18,7 @@ import {
   validateRelease,
 } from '@/lib/holds.mjs';
 import { departmentName } from '@/lib/workflow-views';
+import { factoryDayStart } from '@/lib/reports/report-dates.mjs';
 
 // HOLD in the production departments, Dyeing to Inventory (Packing); Programming and Fabric Store have none.
 // Each department holds back part of a line it already tracks; the line's received / forwarded figures come
@@ -100,6 +101,7 @@ export function forwardRouteOf(code: string): { to: string; toName: string; chal
   const cfg = (WORKFLOWS as Record<string, WorkflowConfig>)[code];
   if (cfg?.qc) return { to: null, reason: `${cfg.label} is a QC department: released quantity goes back to inspection and moves on only after its PASS / REJECT / REWORK decision.` };
   if (cfg?.allocation) return { to: null, reason: `${cfg.label} sends work on through its allocations: released quantity goes back to My Work > ${cfg.issueScreen}.` };
+  if (cfg?.stitchedOutput) return { to: null, reason: `${cfg.label} sends only stitched garments onward: released quantity goes back to the line, to be recorded as stitched and sent on a Stitched Clothes challan.` };
   if (code === 'QC1') return { to: null, reason: 'Dyeing QC is a QC department: released quantity goes back to inspection and moves on only after its PASS / REWORK decision.' };
   if (!cfg?.next) return { to: null, reason: `${cfg?.label || departmentName(code)} sends nothing onward: released quantity returns to its stock.` };
   return { to: cfg.next.code, toName: cfg.next.label, challanType: cfg.next.challanType };
@@ -198,7 +200,10 @@ async function workItemLines(code: string, ids?: string[]): Promise<HoldLine[]> 
         .map((a: any) => ({ at: a.createdAt, quantity: round(a.quantity - (a.returnedQuantity || 0)), unit, reference: `Packing ${a.packingNumber}`, by: userName(a.createdBy) }))
         .filter((e: ForwardEntry) => e.quantity > 0);
     } else {
-      forwarded = round((item.transferredQuantity || 0) + (item.rejectSentQuantity || 0) + (item.reworkSentQuantity || 0));
+      // Stitching sends garments on Stitched Clothes challans (stitchedSentPieces). On a line received in PCS
+      // those are pieces of the line that have left; on an MTR line they are not comparable and never converted.
+      const stitchedSent = cfg?.stitchedOutput && item.uom === 'PCS' ? item.stitchedSentPieces || 0 : 0;
+      forwarded = round((item.transferredQuantity || 0) + (item.rejectSentQuantity || 0) + (item.reworkSentQuantity || 0) + stitchedSent);
       forwardLog = item.transfers.map((t: any) => ({
         at: t.createdAt,
         quantity: round(t.quantity),
@@ -583,7 +588,7 @@ export interface HoldFilters {
   status?: string | null;
 }
 
-const dayStart = (v: string | null | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00`) : null);
+const dayStart = (v: string | null | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? factoryDayStart(v) : null);
 
 /** HOLDs of these departments: open ones (refreshed against their lines), closed ones, or both. */
 export async function listHolds(departments: string[], rawView: string | null, search: string, filters: HoldFilters = {}) {

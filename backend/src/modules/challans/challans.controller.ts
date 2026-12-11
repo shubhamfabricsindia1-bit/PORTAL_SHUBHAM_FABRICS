@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ChallanStatus, DepartmentCode } from '@shubham/types';
+import { AdminOnly } from '../../common/decorators/admin-only.decorator';
 
 @Controller('challans')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -46,12 +47,14 @@ export class ChallansController {
   }
 
   @Post()
+  @AdminOnly()
   async createChallan(@Body() body: any, @CurrentUser('id') actorId: string) {
     const validated = CreateChallanSchema.parse(body);
     return this.challansService.create(validated, actorId);
   }
 
   @Patch(':id/status')
+  @AdminOnly()
   async updateStatus(
     @Param('id') id: string,
     @Body('status') status: ChallanStatus,
@@ -62,6 +65,7 @@ export class ChallansController {
   }
 
   @Post(':id/action')
+  @AdminOnly()
   async executeAction(
     @Param('id') id: string,
     @Body() body: any,

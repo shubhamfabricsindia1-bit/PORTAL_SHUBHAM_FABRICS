@@ -17,6 +17,7 @@ import {
   workStatusOf,
 } from '@/lib/inventory.mjs';
 import { readGarmentImageForm, serveGarmentImage, storeGarmentImage } from '@/lib/garment-images-server';
+import { factoryDayEnd, factoryDayStart } from '@/lib/reports/report-dates.mjs';
 
 // Inventory Department API (Packing is a module of Inventory). Receiving and incoming challans use
 // the shared workflow handlers (WORKFLOWS.INVENTORY); everything here is finished-garment stock in
@@ -75,8 +76,8 @@ function pageParams(p: URLSearchParams) {
 }
 
 function dateRange(p: URLSearchParams) {
-  const from = p.get('from') ? new Date(`${p.get('from')}T00:00:00`) : null;
-  const to = p.get('to') ? new Date(`${p.get('to')}T23:59:59.999`) : null;
+  const from = p.get('from') ? factoryDayStart(p.get('from')) : null;
+  const to = p.get('to') ? factoryDayEnd(p.get('to')) : null;
   if ((from && Number.isNaN(from.getTime())) || (to && Number.isNaN(to.getTime()))) throw new WorkRequestError('The date range is not valid.');
   return from || to ? { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } : undefined;
 }

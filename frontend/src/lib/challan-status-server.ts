@@ -4,6 +4,20 @@ import type { AuthenticatedUser } from '@/lib/auth/require-user';
 import { checkGenericStatusChange } from '@/lib/challan-transitions.mjs';
 import { workflowIssuing, workflowReceiving } from '@/lib/work-items-server';
 
+/** Challan header quantities: changed only through Edit Challan (lib/challan-edit-server.ts), or by an administrator. */
+const HEADER_QUANTITY_FIELDS = ['fabricIn', 'fabricOut', 'fabricUnit', 'defectivePieces', 'defectiveUnit', 'defectiveShelfLocation', 'defectReason'] as const;
+
+/**
+ * The generic status routes take a status and remarks. Quantities sent with them would skip Edit Challan's rules
+ * (issuing department only, not once closed, a reason, an audit entry), so they are refused unless the user is
+ * an administrator. Returns the error, or null.
+ */
+export function headerQuantityChangeError(body: Record<string, unknown> | null | undefined, user: AuthenticatedUser): string | null {
+  if (user.isAdmin || !body) return null;
+  const sent = HEADER_QUANTITY_FIELDS.filter((k) => body[k] !== undefined && body[k] !== null);
+  return sent.length ? 'Challan quantities are changed with Edit Challan, which checks and records every change.' : null;
+}
+
 /**
  * Whether a status change requested through the generic challan routes is allowed (see
  * lib/challan-transitions.mjs). A challan is engine-managed when a department screen tracks its quantities:

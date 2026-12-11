@@ -124,12 +124,16 @@ export async function DELETE(
       }
       const progCartons = await tx.carton.findMany({ where: { programId: id }, select: { id: true } });
       if (progCartons.length > 0) {
-        await tx.cartonBundle.deleteMany({ where: { cartonId: { in: progCartons.map((c: { id: string }) => c.id) } } });
+        const cartonIds = progCartons.map((c: { id: string }) => c.id);
+        await tx.cartonBundle.deleteMany({ where: { cartonId: { in: cartonIds } } });
+        await tx.dispatchCarton.deleteMany({ where: { cartonId: { in: cartonIds } } });
       }
       await tx.bundle.deleteMany({ where: { programId: id } });
       await tx.carton.deleteMany({ where: { programId: id } });
-      await tx.fabricRoll.deleteMany({ where: { programId: id } });
-      await tx.fabricBatch.deleteMany({ where: { programId: id } });
+      // Stock records keep their stock and lose only the link to the sheet (as Delete all does): a batch carries
+      // its GRN, store rolls and stock postings, which must survive the sheet.
+      await tx.fabricRoll.updateMany({ where: { programId: id }, data: { programId: null } });
+      await tx.fabricBatch.updateMany({ where: { programId: id }, data: { programId: null } });
 
       // Routes & steps
       const routes = await tx.programRoute.findMany({ where: { programId: id }, select: { id: true } });

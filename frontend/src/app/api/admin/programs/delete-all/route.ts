@@ -47,9 +47,10 @@ export async function DELETE(request: Request) {
             ],
           },
         });
-        await tx.deadlineAlert.deleteMany({
-          where: { OR: [{ programId: { not: null } }, { challanId: { not: null } }] },
-        });
+        // Alerts of sheets and challans; each user's dismissal of one points at it (no cascade), so those go first.
+        const alertWhere = { OR: [{ programId: { not: null } }, { challanId: { not: null } }] };
+        await tx.deadlineAlertDismissal.deleteMany({ where: { alert: alertWhere } });
+        await tx.deadlineAlert.deleteMany({ where: alertWhere });
 
         // 3. Break challan links so challans can be removed in any order.
         await tx.challan.updateMany({ data: { parentChallanId: null } });

@@ -21,6 +21,7 @@ import {
   CreateDefectCodeSchema,
   AssignUserRoleSchema,
 } from '@shubham/validation';
+import { AdminOnly } from '../../common/decorators/admin-only.decorator';
 
 @Controller('masters')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -164,6 +165,7 @@ export class MastersController {
   }
 
   @Post('work-centers')
+  @AdminOnly()
   async createWorkCenter(@Body() body: any, @CurrentUser('id') actorId: string) {
     const validated = CreateWorkCenterSchema.parse(body);
     return this.mastersService.createWorkCenter(validated, actorId);
@@ -175,6 +177,7 @@ export class MastersController {
   }
 
   @Post('machines')
+  @AdminOnly()
   async createMachine(@Body() body: any, @CurrentUser('id') actorId: string) {
     const validated = CreateMachineSchema.parse(body);
     return this.mastersService.createMachine(validated, actorId);
@@ -192,6 +195,7 @@ export class MastersController {
   }
 
   @Post('operations')
+  @AdminOnly()
   async createOperation(@Body() body: any, @CurrentUser('id') actorId: string) {
     const validated = CreateOperationSchema.parse(body);
     return this.mastersService.createOperation(validated, actorId);
@@ -203,6 +207,7 @@ export class MastersController {
   }
 
   @Post('defect-codes')
+  @AdminOnly()
   async createDefectCode(@Body() body: any, @CurrentUser('id') actorId: string) {
     const validated = CreateDefectCodeSchema.parse(body);
     return this.mastersService.createDefectCode(validated, actorId);
@@ -210,16 +215,19 @@ export class MastersController {
 
   // 9. Roles & Permissions
   @Get('roles')
+  @AdminOnly()
   async getRoles() {
     return this.mastersService.getRoles();
   }
 
   @Get('permissions')
+  @AdminOnly()
   async getPermissions() {
     return this.mastersService.getPermissions();
   }
 
   @Post('assign-role')
+  @AdminOnly()
   async assignRole(@Body() body: any, @CurrentUser('id') actorId: string) {
     const validated = AssignUserRoleSchema.parse(body);
     return this.mastersService.assignUserRole(validated.userId, validated.roleId, actorId);

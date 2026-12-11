@@ -93,6 +93,8 @@ function MaterialIssueContent() {
 
   const handleIssueSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Enter in a field submits the form too; only the button is disabled while a request is out.
+    if (submitting) return;
     setError('');
     setSuccess('');
 

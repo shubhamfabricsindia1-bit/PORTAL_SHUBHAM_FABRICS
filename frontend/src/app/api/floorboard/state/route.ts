@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@shubham/database';
+import { requireUser } from '@/lib/auth/require-user';
+import { withoutClientCode } from '@/lib/program-sheet';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
+  const { user, response } = await requireUser(request);
+  if (!user) return response;
   try {
-    const programs = await prisma.program.findMany({
+    const rows = await prisma.program.findMany({
       include: {
         customer: true,
         design: true,
@@ -15,6 +19,7 @@ export async function GET() {
       },
       orderBy: { createdAt: 'desc' },
     });
+    const programs = rows.map((p) => withoutClientCode(p, user));
 
     const draft = programs.filter((p) => p.status === 'DRAFT');
     const inProgress = programs.filter((p) => p.status === 'IN_PROGRESS' || p.status === 'SUBMITTED');

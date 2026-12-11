@@ -24,6 +24,7 @@ import {
   validateProductionUpdate,
   validateTransferLines,
   validateWorkUpdate,
+  wholePiecesError,
   workStageOf,
   workStages,
 } from '@/lib/work-items.mjs';
@@ -38,6 +39,7 @@ import { departmentAllowsUnitCorrection, unitCorrectionAllowedFor, unitCorrectio
 import { legacyMetreStatuses, withLegacyMetre } from '@/lib/legacy-metre-server';
 import { lineExtrasOf, lineExtrasWriter } from '@/lib/challan-item-average';
 import { routeQcDecisions } from '@/lib/rework-routing-server';
+import { factoryDayEnd, factoryDayStart } from '@/lib/reports/report-dates.mjs';
 
 /** How a department receives and passes on work. Add an entry to bring a new department online. */
 export interface WorkflowConfig {
@@ -854,7 +856,7 @@ export function workflowHandlers(cfg: WorkflowConfig) {
       const saved = await prisma.$transaction(async (tx) => {
         // Compare-and-swap on the counter and HOLD this check was made against: a concurrent entry or HOLD fails here.
         const res = await tx.departmentWorkItem.updateMany({
-          where: { id, stitchedPieces: item.stitchedPieces, heldQuantity: item.heldQuantity },
+          where: { id, stitchedPieces: item.stitchedPieces, heldQuantity: item.heldQuantity, defectQuantity: item.defectQuantity },
           data: { stitchedPieces: check.cumulative, startedAt: item.startedAt ?? now, ...(item.status === 'RECEIVED' ? { status: 'IN_PROGRESS' } : {}) },
         });
         if (res.count !== 1) throw new WorkRequestError('This line was changed by someone else. Refresh and try again.', 409);
@@ -994,7 +996,7 @@ export function workflowHandlers(cfg: WorkflowConfig) {
         if (!key) return null;
         const record = await prisma.idempotencyRecord.findUnique({ where: { key } });
         if (!record || record.endpoint !== INSPECT_ENDPOINT) return null;
-        const item = await prisma.departmentWorkItem.findUnique({ where: { id }, include: WORK_ITEM_INCLUDE });
+        const item = await prisma.departmentWorkItem.findFirst({ where: { id, ...dept }, include: WORK_ITEM_INCLUDE });
         return item ? NextResponse.json({ data: item, replayed: true }) : null;
       };
       const earlier = await replay();
@@ -1582,8 +1584,8 @@ export function workflowHandlers(cfg: WorkflowConfig) {
       const p = new URL(request.url).searchParams;
       const f = (k: string) => p.get(k)?.trim() || '';
       const ci = (v: string) => ({ contains: v, mode: 'insensitive' as const });
-      const from = f('from') ? new Date(`${f('from')}T00:00:00`) : null;
-      const to = f('to') ? new Date(`${f('to')}T23:59:59.999`) : null;
+      const from = f('from') ? factoryDayStart(f('from')) : null;
+      const to = f('to') ? factoryDayEnd(f('to')) : null;
       const range = from || to ? { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } : undefined;
       const program: any[] = [];
       if (f('sheet')) program.push({ OR: [{ programSerialNo: ci(f('sheet')) }, { programNumber: ci(f('sheet')) }] });
@@ -1713,6 +1715,11 @@ export function workflowHandlers(cfg: WorkflowConfig) {
       if (round(pass + reject + rework) !== inspected) {
         throw new WorkRequestError(`PASS + REJECT + REWORK (${round(pass + reject + rework)}) must equal the inspected quantity (${inspected} ${item.uom}).`);
       }
+      // PCS lines: whole pieces, as at inspection (a figure the batch already holds is kept as it was).
+      for (const [label, v, was] of [['Inspected', inspected, batch.inspectedQuantity], ['PASS', pass, batch.passQuantity], ['REJECT', reject, batch.rejectQuantity], ['REWORK', rework, batch.reworkQuantity]] as const) {
+        const whole = wholePiecesError(item.uom, v, `${label} quantity`, [was]);
+        if (whole) throw new WorkRequestError(whole);
+      }
       const rejectReason = reject > 0 ? textOf(body.rejectReason ?? batch.rejectReason, 300) : null;
       const reworkReason = rework > 0 ? textOf(body.reworkReason ?? batch.reworkReason, 300) : null;
       if (reject > 0 && !rejectReason) throw new WorkRequestError('Enter the defect reason for the rejected quantity.');
@@ -1734,6 +1741,12 @@ export function workflowHandlers(cfg: WorkflowConfig) {
       }
       if (after.passedQuantity < round(item.transferredQuantity)) {
         throw new WorkRequestError(`${round(item.transferredQuantity)} ${item.uom} passed has already been sent on; PASS cannot go below that.`);
+      }
+      // A HOLD rests first on what is not yet inspected, then on PASS. PASS quantity on HOLD is decided only by
+      // releasing it or through Change Decision (which takes it from the HOLD), never by editing the batch.
+      const heldOnPassed = round(Math.max(0, held - Math.max(0, received - after.processedQuantity)));
+      if (after.passedQuantity < round(item.passedQuantity) && after.passedQuantity < round(item.transferredQuantity + heldOnPassed)) {
+        throw new WorkRequestError(`${heldOnPassed} ${item.uom} passed is on HOLD${item.transferredQuantity > 0 ? ` and ${round(item.transferredQuantity)} ${item.uom} has been sent on` : ''}; PASS cannot go below ${round(item.transferredQuantity + heldOnPassed)}. Release the HOLD or use Change Decision.`);
       }
       const remarks = body.remarks !== undefined ? textOf(body.remarks) : batch.remarks;
 
